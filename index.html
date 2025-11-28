@@ -1,0 +1,345 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>NCX Cloud | Final Fixed</title>
+    
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" rel="stylesheet">
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;800&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+    
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    colors: {
+                        bg: '#050505',
+                        panel: '#0f0f10',
+                        border: '#27272a',
+                        primary: '#6366f1', 
+                        success: '#10b981',
+                        danger: '#ef4444'
+                    },
+                    fontFamily: {
+                        sans: ['Inter', 'sans-serif'],
+                        mono: ['JetBrains Mono', 'monospace'],
+                    }
+                }
+            }
+        }
+    </script>
+    <style>
+        body { background-color: #050505; color: #e4e4e7; overflow: hidden; }
+        .glass { background: rgba(20, 20, 20, 0.8); backdrop-filter: blur(12px); border: 1px solid rgba(255,255,255,0.08); }
+        .editor-area { background-color: #0a0a0a; background-image: linear-gradient(#151515 1px, transparent 1px), linear-gradient(90deg, #151515 1px, transparent 1px); background-size: 20px 20px; }
+        
+        /* Loading Animation */
+        .spinner { width: 40px; height: 40px; border: 4px solid #333; border-top-color: #6366f1; border-radius: 50%; animation: spin 1s linear infinite; }
+        @keyframes spin { 100% { transform: rotate(360deg); } }
+
+        ::-webkit-scrollbar { width: 5px; height: 5px; }
+        ::-webkit-scrollbar-thumb { background: #333; border-radius: 10px; }
+    </style>
+</head>
+<body class="h-screen flex flex-col">
+
+    <div id="toast-container" class="fixed top-5 right-5 z-[9999] flex flex-col gap-3 w-full max-w-sm pointer-events-none px-4"></div>
+
+    <div id="global-loader" class="fixed inset-0 bg-bg z-[5000] flex flex-col items-center justify-center">
+        <div class="spinner mb-4"></div>
+        <div class="text-xs font-mono text-gray-500 tracking-widest">CONNECTING DATABASE...</div>
+    </div>
+
+    <iframe id="hosted-view" class="fixed inset-0 w-full h-full bg-white z-[4000] hidden border-none"></iframe>
+
+    <div class="flex-1 flex h-full overflow-hidden" id="dashboard-ui">
+        
+        <aside class="hidden md:flex flex-col w-64 border-r border-border bg-panel p-6 z-20">
+            <div class="flex items-center gap-3 mb-10">
+                <div class="w-10 h-10 rounded-lg bg-primary flex items-center justify-center text-white font-bold shadow-lg shadow-primary/20"><i class="fas fa-server"></i></div>
+                <h1 class="font-bold text-xl tracking-tight">NCX Cloud</h1>
+            </div>
+            <nav class="space-y-2">
+                <button onclick="nav('deploy')" id="menu-deploy" class="w-full flex items-center gap-3 px-4 py-3 rounded-xl bg-white/5 text-white border border-primary/50"><i class="fas fa-rocket text-primary"></i> Deploy</button>
+                <button onclick="nav('manage')" id="menu-manage" class="w-full flex items-center gap-3 px-4 py-3 rounded-xl text-gray-400 hover:text-white hover:bg-white/5"><i class="fas fa-folder-open"></i> Projects</button>
+            </nav>
+        </aside>
+
+        <main class="flex-1 overflow-y-auto relative p-4 md:p-10 pb-24 scroll-smooth">
+            
+            <header class="md:hidden flex justify-between items-center mb-8">
+                <div class="flex items-center gap-2 font-bold text-xl"><i class="fas fa-server text-primary"></i> NCX</div>
+                <div class="px-2 py-1 rounded bg-success/10 text-success text-[10px] font-bold border border-success/20">ONLINE</div>
+            </header>
+
+            <section id="tab-deploy" class="max-w-4xl mx-auto space-y-6">
+                
+                <div class="glass rounded-xl p-6">
+                    <label class="text-xs font-bold text-gray-500 uppercase mb-2 block">Project ID (Site Name)</label>
+                    <div class="relative">
+                        <input type="text" id="inp-slug" placeholder="e.g. bgmi-tournament" class="w-full bg-black/50 border border-border rounded-lg px-4 py-3 text-white font-mono focus:border-primary focus:outline-none transition" oninput="cleanInput(this)">
+                        <div class="absolute right-4 top-3 text-gray-600 font-mono text-sm">.ncx</div>
+                    </div>
+                </div>
+
+                <div class="flex border-b border-border">
+                    <button onclick="setMode('upload')" id="tab-upload" class="px-4 py-2 text-sm font-bold text-white border-b-2 border-primary transition">Upload File</button>
+                    <button onclick="setMode('editor')" id="tab-editor" class="px-4 py-2 text-sm font-bold text-gray-500 hover:text-white transition">Code Editor</button>
+                </div>
+
+                <div id="view-upload" class="glass rounded-xl p-8 border border-dashed border-border flex flex-col items-center justify-center h-64 relative group">
+                    <input type="file" onchange="handleFile(this)" class="absolute inset-0 opacity-0 cursor-pointer z-10">
+                    <div class="w-16 h-16 rounded-full bg-white/5 flex items-center justify-center mb-4 group-hover:scale-110 transition"><i class="fas fa-cloud-upload-alt text-2xl text-gray-400"></i></div>
+                    <h3 class="font-bold text-white">Drag HTML File Here</h3>
+                    <p class="text-xs text-gray-500 mt-1">Supports .html, .txt</p>
+                </div>
+
+                <div id="view-editor" class="hidden glass rounded-xl overflow-hidden border border-border">
+                    <div class="bg-panel px-4 py-2 border-b border-border flex justify-between items-center">
+                        <span class="text-xs text-gray-500 font-mono">source_code.html</span>
+                        <button onclick="pasteTemplate()" class="text-xs text-primary hover:underline">Paste Template</button>
+                    </div>
+                    <textarea id="inp-code" class="w-full h-80 editor-area text-gray-300 font-mono text-sm p-4 focus:outline-none resize-none" placeholder=""></textarea>
+                </div>
+
+                <button onclick="deploy()" id="btn-deploy" class="w-full py-4 rounded-xl bg-white text-black font-bold text-lg hover:bg-gray-200 transition flex items-center justify-center gap-2 shadow-xl">
+                    <i class="fas fa-bolt"></i> <span id="btn-text">PUBLISH SITE</span>
+                </button>
+            </section>
+
+            <section id="tab-manage" class="hidden max-w-5xl mx-auto">
+                <div class="flex justify-between items-center mb-6">
+                    <h2 class="text-2xl font-bold">Active Projects</h2>
+                    <button onclick="fetchSites()" class="w-10 h-10 rounded-lg bg-panel border border-border hover:bg-white/10 transition flex items-center justify-center"><i class="fas fa-sync-alt text-gray-400"></i></button>
+                </div>
+                <div id="sites-list" class="grid grid-cols-1 md:grid-cols-2 gap-4"></div>
+            </section>
+
+        </main>
+
+        <nav class="md:hidden fixed bottom-5 left-5 right-5 h-16 glass rounded-2xl flex items-center justify-around z-40 border border-white/10 shadow-2xl">
+            <button onclick="nav('deploy')" id="mob-deploy" class="text-primary flex flex-col items-center gap-1"><i class="fas fa-rocket text-lg"></i><span class="text-[10px] font-bold">Deploy</span></button>
+            <button onclick="nav('manage')" id="mob-manage" class="text-gray-500 flex flex-col items-center gap-1"><i class="fas fa-folder-open text-lg"></i><span class="text-[10px] font-bold">Projects</span></button>
+        </nav>
+    </div>
+
+    <script src="https://www.gstatic.com/firebasejs/8.10.0/firebase-app.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/8.10.0/firebase-firestore.js"></script>
+
+    <script>
+        // --- CONFIGURATION ---
+        const firebaseConfig = {
+            apiKey: "AIzaSyBc1vhiH1J6jKDpzwGF5wFaImRbmq3zwjE",
+            authDomain: "ncx-esports.firebaseapp.com",
+            databaseURL: "https://ncx-esports-default-rtdb.firebaseio.com",
+            projectId: "ncx-esports",
+            storageBucket: "ncx-esports.firebasestorage.app",
+            messagingSenderId: "92021323762",
+            appId: "1:92021323762:web:52133bfdc4fb63621b5d6b",
+            measurementId: "G-RDJRFXVK9V"
+        };
+
+        let db;
+
+        // --- INIT ---
+        window.onload = function() {
+            try {
+                if (!firebase.apps.length) firebase.initializeApp(firebaseConfig);
+                db = firebase.firestore();
+                console.log("Firebase Connected");
+                setTimeout(() => document.getElementById('global-loader').style.display = 'none', 800);
+            } catch (e) {
+                alert("Database Error: " + e.message);
+                document.getElementById('global-loader').innerHTML = `<div class='text-red-500 font-bold'>CONNECTION FAILED</div>`;
+            }
+
+            const params = new URLSearchParams(window.location.search);
+            if (params.get('s')) loadHostedSite(params.get('s'));
+        };
+
+        // --- NAVIGATION ---
+        function nav(tab) {
+            document.getElementById('tab-deploy').classList.add('hidden');
+            document.getElementById('tab-manage').classList.add('hidden');
+            document.getElementById(`tab-${tab}`).classList.remove('hidden');
+
+            // Reset Styles
+            document.getElementById('mob-deploy').classList.replace("text-primary", "text-gray-500");
+            document.getElementById('mob-manage').classList.replace("text-primary", "text-gray-500");
+            document.getElementById(`mob-${tab}`).classList.replace("text-gray-500", "text-primary");
+
+            if(tab === 'manage') fetchSites();
+        }
+
+        function setMode(mode) {
+            const up = document.getElementById('view-upload');
+            const ed = document.getElementById('view-editor');
+            const tUp = document.getElementById('tab-upload');
+            const tEd = document.getElementById('tab-editor');
+
+            if(mode === 'upload') {
+                up.classList.remove('hidden');
+                ed.classList.add('hidden');
+                tUp.className = "px-4 py-2 text-sm font-bold text-white border-b-2 border-primary transition";
+                tEd.className = "px-4 py-2 text-sm font-bold text-gray-500 hover:text-white transition";
+            } else {
+                up.classList.add('hidden');
+                ed.classList.remove('hidden');
+                tEd.className = "px-4 py-2 text-sm font-bold text-white border-b-2 border-primary transition";
+                tUp.className = "px-4 py-2 text-sm font-bold text-gray-500 hover:text-white transition";
+            }
+        }
+
+        // --- DEPLOY ---
+        async function deploy() {
+            const slug = document.getElementById('inp-slug').value.trim();
+            const code = document.getElementById('inp-code').value;
+            const btn = document.getElementById('btn-deploy');
+
+            if (!slug || !code) return toast('error', 'Please enter Project ID and Code');
+
+            btn.disabled = true;
+            btn.innerHTML = `<i class="fas fa-circle-notch fa-spin"></i> UPLOADING...`;
+
+            try {
+                await db.collection("websites").doc(slug).set({
+                    html: code,
+                    updatedAt: firebase.firestore.FieldValue.serverTimestamp()
+                }, { merge: true });
+
+                toast('success', 'Project Deployed Successfully');
+                btn.innerHTML = `<i class="fas fa-check"></i> LIVE`;
+                btn.classList.add('bg-success', 'text-white');
+                
+                setTimeout(() => {
+                    btn.disabled = false;
+                    btn.innerHTML = `<i class="fas fa-bolt"></i> PUBLISH SITE`;
+                    btn.classList.remove('bg-success', 'text-white');
+                    document.getElementById('inp-slug').value = "";
+                    document.getElementById('inp-code').value = "";
+                    nav('manage');
+                }, 1500);
+
+            } catch (e) {
+                console.error(e);
+                toast('error', 'Upload Failed: Check DB Rules');
+                btn.disabled = false;
+                btn.innerHTML = "RETRY";
+            }
+        }
+
+        // --- MANAGE ---
+        async function fetchSites() {
+            const list = document.getElementById('sites-list');
+            list.innerHTML = `<div class="col-span-full text-center py-10 text-gray-500"><i class="fas fa-circle-notch fa-spin"></i> Loading...</div>`;
+
+            try {
+                const snap = await db.collection("websites").orderBy("updatedAt", "desc").get();
+                list.innerHTML = "";
+
+                if(snap.empty) {
+                    list.innerHTML = `<div class="col-span-full text-center py-10 text-gray-600">No projects found.</div>`;
+                    return;
+                }
+
+                snap.forEach(doc => {
+                    const slug = doc.id;
+                    const url = `?s=${slug}`;
+                    const html = `
+                    <div class="glass p-5 rounded-xl border border-border group hover:border-primary/50 transition">
+                        <div class="flex justify-between items-start">
+                            <h3 class="font-bold text-white text-lg">${slug}</h3>
+                            <div class="flex gap-2">
+                                <button onclick="editSite('${slug}')" class="w-8 h-8 rounded bg-white/5 hover:text-white text-gray-400 flex items-center justify-center transition"><i class="fas fa-pen text-xs"></i></button>
+                                <button onclick="deleteSite('${slug}')" class="w-8 h-8 rounded bg-danger/10 text-danger hover:bg-danger/20 flex items-center justify-center transition"><i class="fas fa-trash text-xs"></i></button>
+                            </div>
+                        </div>
+                        <div class="mt-4 flex gap-2">
+                            <button onclick="window.open('${url}','_blank')" class="flex-1 py-2 rounded bg-primary/10 text-primary border border-primary/20 hover:bg-primary/20 text-xs font-bold transition">Open Site</button>
+                            <button onclick="copyLink('${window.location.href.split('?')[0]}${url}')" class="flex-1 py-2 rounded bg-white/5 text-gray-300 border border-white/10 hover:bg-white/10 text-xs font-bold transition">Copy Link</button>
+                        </div>
+                    </div>`;
+                    list.innerHTML += html;
+                });
+            } catch(e) { toast('error', 'Fetch Error'); }
+        }
+
+        // --- FIXED: EDIT FUNCTION ---
+        async function editSite(slug) {
+            toast('loading', 'Fetching Code...');
+            try {
+                const doc = await db.collection("websites").doc(slug).get();
+                if(doc.exists) {
+                    // 1. Switch Tab first
+                    nav('deploy');
+                    
+                    // 2. Force Code Editor Mode
+                    setMode('editor');
+
+                    // 3. Fill Data
+                    document.getElementById('inp-slug').value = slug;
+                    document.getElementById('inp-code').value = doc.data().html;
+                    document.getElementById('btn-text').innerText = "UPDATE PROJECT";
+                    
+                    toast('success', 'Code Loaded in Editor');
+                }
+            } catch(e) { toast('error', 'Load Failed'); }
+        }
+
+        async function deleteSite(slug) {
+            if(confirm(`Delete ${slug}?`)) {
+                await db.collection("websites").doc(slug).delete();
+                toast('success', 'Project Deleted');
+                fetchSites();
+            }
+        }
+
+        // --- HOSTING VIEWER ---
+        async function loadHostedSite(id) {
+            try {
+                const doc = await db.collection("websites").doc(id).get();
+                if(doc.exists) {
+                    const f = document.getElementById('hosted-view');
+                    f.classList.remove('hidden');
+                    f.srcdoc = doc.data().html;
+                    document.getElementById('global-loader').style.display = 'none';
+                    document.getElementById('dashboard-ui').style.display = 'none';
+                } else {
+                    document.body.innerHTML = "<h1 style='color:white;text-align:center;margin-top:50px'>404 Not Found</h1>";
+                }
+            } catch(e) { alert(e.message); }
+        }
+
+        // --- HELPERS ---
+        function handleFile(input) {
+            const file = input.files[0];
+            if(!file) return;
+            const r = new FileReader();
+            r.onload = (e) => {
+                document.getElementById('inp-code').value = e.target.result;
+                toast('success', 'File Code Extracted');
+                setMode('editor');
+            };
+            r.readAsText(file);
+        }
+
+        function toast(type, msg) {
+            const c = document.getElementById('toast-container');
+            const color = type === 'error' ? 'border-danger' : type === 'success' ? 'border-success' : 'border-primary';
+            const html = `
+            <div class="pointer-events-auto bg-[#111] border-l-4 ${color} p-4 rounded shadow-2xl animate-pulse text-white text-sm font-bold flex items-center gap-3">
+                ${msg}
+            </div>`;
+            const el = document.createElement('div');
+            el.innerHTML = html;
+            c.appendChild(el.firstElementChild);
+            setTimeout(() => { if(c.firstChild) c.firstChild.remove(); }, 3000);
+        }
+
+        function cleanInput(e) { e.value = e.value.toLowerCase().replace(/[^a-z0-9-]/g, ''); }
+        function copyLink(t) { navigator.clipboard.writeText(t); toast('success', 'Link Copied'); }
+        function pasteTemplate() { document.getElementById('inp-code').value = `<!DOCTYPE html><html><body style="background:#000;color:#fff;text-align:center"><h1>Hello World</h1></body></html>`; }
+    </script>
+</body>
+</html>
